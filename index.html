@@ -2397,6 +2397,15 @@ VIEWS.me=()=>{
     if(oldClick)oldClick(e);};
 };
 
+/* ---------- 교사용 페이지에 보낼 캐릭터 상태 (기존 '아이템' 탭: 아이템ID=state, 회차=착용, 등급=Lv|EXP|능력치) ---------- */
+function sendState(force){if(!SID)return;try{
+  const eq=Object.values(S.items.equip||{}).filter(Boolean).map(id=>id+":"+(S.items.owned[id]||1)).join(",");
+  const A=apState().v,ap=AB.map(([k])=>k+":"+(A[k]||0)).join(","),g=S.game||{xp:0},L=lvInfo(g.xp||0);
+  const sig=eq+"|"+ap+"|"+L.lv;if(!force&&S.lastState===sig)return;S.lastState=sig;save();
+  send("아이템",["state",eq||"-",`Lv${L.lv}|${g.xp||0}|${ap}`]);}catch(e){}}
+{const _wear=wear;wear=function(){const r=_wear.apply(this,arguments);sendState();return r;};}
+{const _town=VIEWS.town,_me=VIEWS.me;VIEWS.town=function(){const r=_town.apply(this,arguments);sendState();return r;};VIEWS.me=function(){const r=_me.apply(this,arguments);sendState();return r;};}
+
 /* ---------- 위험물 안전 마을 (광장 홈 화면) 2026-12-10 ---------- */
 var TOWN_MSGS=[];          // 공부하고 돌아왔을 때 말풍선으로 보여 줄 소식
 var townStop=null;         // 화면을 떠날 때 애니메이션·키보드 정리
