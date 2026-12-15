@@ -279,6 +279,9 @@ table.adm td.wide{min-width:240px}
 .rap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0}
 .rap div{background:var(--surface-2,#f2f4f8);border-radius:8px;padding:6px;text-align:center}
 .rap span{display:block;font-size:.75rem;color:var(--muted)}.rap b{font-size:1.05rem}.rap small{display:block;color:#d69e00;font-weight:700}
+
+.rhid{display:inline-block;margin:.15rem .4rem .15rem 0;padding:.1rem .4rem;border:1px solid #ddd;border-radius:6px}
+#rhshow,.rhid .btn,[data-hide]{width:auto!important;display:inline-block;margin:0 0 0 .4rem;padding:.2rem .6rem}
 </style>
 </head>
 <body>
@@ -3841,8 +3844,10 @@ function charImg(id,st,size){const img=DATA.ITEM_IMG||{};if(!DATA.CHAR_BASE)retu
   const front=SLOTS.filter(s=>s!=="등"&&s!=="이펙트").map(s=>layers.find(x=>x.it.slot===s)).filter(x=>x&&!(full&&(x.it.slot==="상의"||x.it.slot==="하의")));
   return `<div class="achar" style="width:${size}px;height:${size}px">${back.map(x=>`<img alt="" src="${x.src}">`).join("")}<img alt="" src="${DATA.CHAR_BASE}">${front.map(x=>`<img alt="" src="${x.src}">`).join("")}</div>`;}
 let RSORT="lv";
+let RHID=(()=>{try{return new Set(JSON.parse(localStorage.getItem("adm_hidden")||"[]"));}catch(e){return new Set();}})(),RSHOWH=false;
+function saveHid(){try{localStorage.setItem("adm_hidden",JSON.stringify([...RHID]));}catch(e){}}
 function rosterPane(el){
-  const ids=[...students().keys()].sort();const core=EX.find(e=>e.id==="core100"),regs=EX.filter(e=>e.id!=="core100");
+  const all=[...students().keys()].sort(),hid=all.filter(i=>RHID.has(i)),ids=all.filter(i=>!RHID.has(i));const core=EX.find(e=>e.id==="core100"),regs=EX.filter(e=>e.id!=="core100");
   const data=ids.map(id=>{const st=stuState(id),ex=stuExams(id),gold=EX.filter(e=>ex[e.id]&&medalOf(ex[e.id].best)===3).length;
     return {id,st,ex,gold,core:ex.core100||null,items:stuItemCount(id),last:students().get(id)};});
   const S={lv:(a,b)=>b.st.lv-a.st.lv||b.gold-a.gold,gold:(a,b)=>b.gold-a.gold||b.st.lv-a.st.lv,core:(a,b)=>((b.core||{}).best||0)-((a.core||{}).best||0),id:(a,b)=>a.id<b.id?-1:1,last:(a,b)=>String(b.last)<String(a.last)?-1:1}[RSORT];
@@ -3852,15 +3857,19 @@ function rosterPane(el){
   const body=data.map(d=>[{v:d.id,h:`<button class="link mono" data-rst="${esc(d.id)}">${esc(d.id)}</button>`},{v:"",h:`<button class="rface" data-rst="${esc(d.id)}" aria-label="${esc(d.id)} 캐릭터">${charImg(d.id,d.st,46)}</button>`},
     {v:d.st.lv,h:`<b>Lv.${d.st.lv}</b><br><small>${esc(lvName(d.st.lv))}</small>${d.st.trophy?" 🏆":""}`},`${d.items}/${IT.length}`,d.gold,cell(d.core,true),...regs.map(e=>cell(d.ex[e.id],false)),
     (()=>{const t=new Date(d.last);return isNaN(t)?d.last:t.toLocaleString("ko-KR",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});})()]);
-  el.innerHTML=`<div class="card"><div class="spread"><span class="small">학생 ${ids.length}명 · 칸 안 숫자: 최고 점수 / 응시 횟수 · 학번이나 캐릭터를 누르면 자세히</span>
+  el.innerHTML=`<div class="card"><div class="spread"><span></span>
     <label class="small">정렬 <select id="rsort">${[["lv","레벨"],["gold","금메달 수"],["core","100선 점수"],["last","최근 접속"],["id","학번"]].map(([k,n])=>`<option value="${k}" ${k===RSORT?"selected":""}>${n}</option>`).join("")}</select></label></div></div>
+    ${hid.length?`<div class="card small">숨긴 학생 ${hid.length}명 <button class="btn plain sm" id="rhshow">${RSHOWH?"접기":"보기"}</button>${RSHOWH?`<div style="margin-top:.4rem">${hid.map(i=>`<span class="rhid mono">${esc(i)} <button class="btn plain sm" data-unhide="${esc(i)}">다시 보이기</button></span>`).join(" ")}</div>`:""}</div>`:""}
     <div class="rwrap">${table("학습자 현황",head,body)}</div><div id="rdetail"></div>`;
+  if($("#rhshow"))$("#rhshow").onclick=()=>{RSHOWH=!RSHOWH;rosterPane(el);};
   $("#rsort").onchange=e=>{RSORT=e.target.value;rosterPane(el);};
-  el.onclick=e=>{const b=e.target.closest("[data-rst]");if(b)rosterDetail(b.dataset.rst);};
+  el.onclick=e=>{const u=e.target.closest("[data-unhide]");if(u){RHID.delete(u.dataset.unhide);saveHid();rosterPane(el);return;}
+    const h=e.target.closest("[data-hide]");if(h){if(confirm(h.dataset.hide+" 학생을 목록에서 숨길까요?\n(시트 기록은 그대로 남고, 언제든 다시 보이게 할 수 있어요)")){RHID.add(h.dataset.hide);saveHid();rosterPane(el);}return;}
+    const b=e.target.closest("[data-rst]");if(b)rosterDetail(b.dataset.rst);};
 }
 function rosterDetail(id){const st=stuState(id),ex=stuExams(id),m=stuItems(id),sk=stuStickers(id);
   const ap=st.ap?st.ap.split(",").map(s=>s.split(":")):null;
-  $("#rdetail").innerHTML=`<div class="card"><div class="spread"><h2>${esc(id)} 캐릭터</h2><button class="btn plain sm" id="rclose">닫기</button></div>
+  $("#rdetail").innerHTML=`<div class="card"><div class="spread"><h2>${esc(id)} 캐릭터</h2><span><button class="btn plain sm" data-hide="${esc(id)}">목록에서 숨기기</button> <button class="btn plain sm" id="rclose">닫기</button></span></div>
    <div class="rdet"><div>${charImg(id,st,200)}<p class="small" style="text-align:center">${st.eq?"지금 착용 중인 모습":"착용 정보 없음(새 버전 접속 전)"}</p></div>
    <div><p><b style="font-size:1.2rem">Lv.${st.lv} ${esc(lvName(st.lv))}</b>${st.xp!=null?` · 누적 경험치 ${st.xp}`:""}${st.trophy?" · 🏆 황금 트로피":""}</p>
     ${ap?`<div class="rap">${ap.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b><small>${+v>=50?"★"+Math.floor(+v/50):""}</small></div>`).join("")}</div>`:`<p class="small">능력치 정보 없음</p>`}
