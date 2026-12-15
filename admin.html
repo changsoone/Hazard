@@ -281,7 +281,7 @@ table.adm td.wide{min-width:240px}
 .rap span{display:block;font-size:.75rem;color:var(--muted)}.rap b{font-size:1.05rem}.rap small{display:block;color:#d69e00;font-weight:700}
 
 .rhid{display:inline-block;margin:.15rem .4rem .15rem 0;padding:.1rem .4rem;border:1px solid #ddd;border-radius:6px}
-#rhshow,.rhid .btn,[data-hide]{width:auto!important;display:inline-block;margin:0 0 0 .4rem;padding:.2rem .6rem}
+#rhshow,.rhid .btn,[data-hide],[data-pinreset]{width:auto!important;display:inline-block;margin:0 0 0 .4rem;padding:.2rem .6rem}
 </style>
 </head>
 <body>
@@ -3869,7 +3869,7 @@ function rosterPane(el){
 }
 function rosterDetail(id){const st=stuState(id),ex=stuExams(id),m=stuItems(id),sk=stuStickers(id);
   const ap=st.ap?st.ap.split(",").map(s=>s.split(":")):null;
-  $("#rdetail").innerHTML=`<div class="card"><div class="spread"><h2>${esc(id)} 캐릭터</h2><span><button class="btn plain sm" data-hide="${esc(id)}">목록에서 숨기기</button> <button class="btn plain sm" id="rclose">닫기</button></span></div>
+  $("#rdetail").innerHTML=`<div class="card"><div class="spread"><h2>${esc(id)} 캐릭터</h2><span><button class="btn plain sm" data-pinreset="${esc(id)}">PIN 초기화</button> <button class="btn plain sm" data-hide="${esc(id)}">목록에서 숨기기</button> <button class="btn plain sm" id="rclose">닫기</button></span></div>
    <div class="rdet"><div>${charImg(id,st,200)}<p class="small" style="text-align:center">${st.eq?"지금 착용 중인 모습":"착용 정보 없음(새 버전 접속 전)"}</p></div>
    <div><p><b style="font-size:1.2rem">Lv.${st.lv} ${esc(lvName(st.lv))}</b>${st.xp!=null?` · 누적 경험치 ${st.xp}`:""}${st.trophy?" · 🏆 황금 트로피":""}</p>
     ${ap?`<div class="rap">${ap.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b><small>${+v>=50?"★"+Math.floor(+v/50):""}</small></div>`).join("")}</div>`:`<p class="small">능력치 정보 없음</p>`}
@@ -3877,7 +3877,11 @@ function rosterDetail(id){const st=stuState(id),ex=stuExams(id),m=stuItems(id),s
    <h3>기출문제 결과</h3><table class="adm"><thead><tr><th>기출</th><th>메달</th><th>최고 점수</th><th>응시 횟수</th><th>마지막 응시</th></tr></thead><tbody>
    ${EX.map(e=>{const r=ex[e.id];return `<tr><td>${esc(e.title)}</td><td>${r?mImg(medalOf(r.best),e.id==="core100",30):""}</td><td>${r?r.best+"점":"-"}</td><td>${r?r.tries+"회":"-"}</td><td>${r?esc(r.last.slice(0,16)):"-"}</td></tr>`;}).join("")}</tbody></table>
    ${stuCollection(id)}</div>`;
-  $("#rclose").onclick=()=>{$("#rdetail").innerHTML="";};$("#rdetail").scrollIntoView({behavior:"smooth",block:"start"});}
+  $("#rclose").onclick=()=>{$("#rdetail").innerHTML="";};
+  $("[data-pinreset]").onclick=async e=>{const b=e.currentTarget;if(!confirm(id+" 학생의 PIN을 초기화할까요?\n학생이 다음에 들어올 때 새로 입력한 PIN이 등록되고, 기록은 그대로 이어져요."))return;
+    b.disabled=true;try{const r=await fetch(ADMIN.SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"pinreset",key:sessionStorage.getItem("hzss:admin"),sid:id})});const j=await r.json();
+      alert(j.ok?"초기화했어요. 학생에게 새 PIN으로 들어오라고 알려 주세요.":j.error==="none"?"아직 PIN을 등록하지 않은 학생이에요.":j.error==="auth"?"관리자 인증이 만료됐어요. 다시 로그인해 주세요.":"실패했어요. Code.gs를 새 버전으로 배포했는지 확인해 주세요.");}
+    catch(err){alert("연결에 실패했어요.");}b.disabled=false;};$("#rdetail").scrollIntoView({behavior:"smooth",block:"start"});}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-csv]");if(b)downloadCSV(TBL[+b.dataset.csv]);});
 $("#brand-title").textContent=ADMIN.TITLE+" 관리";document.title=ADMIN.TITLE+" 관리";

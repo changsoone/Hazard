@@ -2521,9 +2521,92 @@ function charRigHTML(){
    ${gold?`<i class="spk s1"></i><i class="spk s2"></i><i class="spk s3"></i>`:""}</div>`;
 }
 
+/* ---------------- 19. 학번 + PIN · 기기 간 기록 동기화 (2026-12-15) ---------------- */
+const PINK=id=>"hzss:pin:"+id;let PRESID="";
+async function pinHash(id,pin){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("hzss|"+id+"|"+pin));
+  return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+async function api(o){const r=await fetch(CONFIG.SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)});return r.json();}
+const rawSave=save;let pushT=null,pushing=false;
+save=function(){if(S)S._t=Date.now();rawSave();if(SID&&LS.get(PINK(SID),null)){clearTimeout(pushT);pushT=setTimeout(syncPush,4000);}};
+function pinLost(){LS.del(PINK(SID));toast("PIN이 바뀌었어요. 다시 들어와 주세요.");go("start");}
+async function syncPush(keep){
+  const h=SID&&LS.get(PINK(SID),null);if(!h||!CONFIG.SCRIPT_URL||!S)return;
+  clearTimeout(pushT);pushT=null;
+  const body=JSON.stringify({action:"save",sid:SID,h,t:S._t||Date.now(),data:JSON.stringify(S)});
+  if(keep){try{fetch(CONFIG.SCRIPT_URL,{method:"POST",mode:"no-cors",keepalive:body.length<60000,headers:{"Content-Type":"text/plain;charset=utf-8"},body});}catch(e){}return;}
+  if(pushing){pushT=setTimeout(syncPush,3000);return;}pushing=true;
+  try{const r=await fetch(CONFIG.SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body});const j=await r.json();
+    if(j.ok===false&&j.error==="pin")pinLost();else if(j.stale)syncPull();}
+  catch(e){pushT=setTimeout(syncPush,30000);}
+  pushing=false;
+}
+addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&pushT)syncPush(true);});
+addEventListener("pagehide",()=>{if(pushT)syncPush(true);});
+function useData(id,txt){/* 시트 기록과 이 기기 기록 중 더 최근 것을 사용 */
+  let srv=null;try{srv=txt?JSON.parse(txt):null;}catch(e){}
+  const loc=LS.get("hzss:s:"+id,null);
+  if(srv&&(!loc||(srv._t||0)>=(loc._t||0))){LS.set("hzss:s:"+id,srv);return "server";}
+  return loc?"local":"none";
+}
+async function syncPull(){
+  const h=SID&&LS.get(PINK(SID),null);if(!h||!CONFIG.SCRIPT_URL)return;
+  try{const j=await api({action:"pin",sid:SID,h});
+    if(j.ok===false&&j.error==="pin"){pinLost();return;}
+    if(!j.ok)return;
+    if(!j.exists){syncPush();return;}
+    const who=useData(SID,j.data);
+    if(who==="server"){S=Object.assign(blank(),LS.get("hzss:s:"+SID,{}));if(["town","me","quizhub","lecs","memohub"].includes(view.name))render();}
+    else if(who==="local"&&(S._t||0)>(j.t||0))syncPush();
+  }catch(e){}
+}
+VIEWS.start=()=>{
+  $("#main").innerHTML=`<div class="start card">
+    <h1 style="font-size:1.6rem;text-align:center">위험물기능사 학습실</h1>
+    <div id="sid-form" class="field">
+      <label for="sid">${esc(CONFIG.ID_LABEL)}</label>
+      <input id="sid" class="input mono" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="${esc(CONFIG.ID_PLACEHOLDER)}" value="${esc(view.switching?"":(SID||PRESID||""))}">
+      <label for="pin">PIN (숫자 4자리)</label>
+      <input id="pin" class="input mono" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="••••">
+      <div id="pin2-box" hidden><label for="pin2">PIN 한 번 더</label>
+      <input id="pin2" class="input mono" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="••••"></div>
+      <span class="err" id="sid-err"></span>
+      <button class="btn" type="button" id="sid-go">학습 시작</button>
+    </div>
+    ${view.switching&&SID&&LS.get(PINK(SID),null)?`<button class="link" data-back>취소하고 ${esc(SID)}로 계속</button>`:""}
+  </div>`;
+  const err=t=>{$("#sid-err").textContent=t;},btn=$("#sid-go");let busy=false;
+  const enter=(id,h)=>{SID=id;LS.set("hzss:current",SID);if(h)LS.set(PINK(SID),h);load();go("town");};
+  const startGo=async()=>{if(busy)return;
+    const v=$("#sid").value.trim(),pin=$("#pin").value.trim(),p2box=$("#pin2-box");
+    if(!/^[0-9A-Za-z가-힣_-]{2,20}$/.test(v)){err(`${CONFIG.ID_LABEL}을 2~20자로 입력해 주세요. (숫자·영문·한글)`);return;}
+    if(!/^\d{4}$/.test(pin)){err("PIN은 숫자 4자리로 입력해 주세요.");$("#pin").focus();return;}
+    if(!CONFIG.SCRIPT_URL){enter(v,null);return;}
+    busy=true;btn.disabled=true;btn.textContent="확인 중…";err("");
+    const done=()=>{busy=false;btn.disabled=false;btn.textContent="학습 시작";};
+    try{
+      const h=await pinHash(v,pin);let j;
+      try{j=await api({action:"pin",sid:v,h});}
+      catch(e){done();if(LS.get(PINK(v),null)===h){enter(v,h);toast("인터넷이 연결되면 기록이 저장돼요");}else err("인터넷 연결을 확인해 주세요.");return;}
+      if(j.ok===false){done();err(j.error==="pin"?"PIN이 맞지 않아요. 잊었다면 선생님께 말해 주세요.":j.error==="locked"?"여러 번 틀렸어요. 10분 뒤 다시 해 주세요.":"다시 시도해 주세요.");return;}
+      if(j.exists){useData(v,j.data);done();enter(v,h);if((S._t||0)>(j.t||0))syncPush();return;}
+      if(p2box.hidden){done();p2box.hidden=false;err("처음 등록하는 학번이에요. PIN을 한 번 더 입력해 주세요.");$("#pin2").focus();return;}
+      if($("#pin2").value.trim()!==pin){done();err("두 PIN이 서로 달라요.");$("#pin2").value="";$("#pin2").focus();return;}
+      SID=v;load();S._t=S._t||Date.now();rawSave();
+      const r=await api({action:"save",sid:v,h,t:S._t,data:JSON.stringify(S)});
+      done();if(r.ok===false){err(r.error==="pin"?"이미 PIN이 등록된 학번이에요.":"다시 시도해 주세요.");return;}
+      enter(v,h);toast("PIN이 등록됐어요. 잊지 마세요!");
+    }catch(e){done();err("다시 시도해 주세요.");}
+  };
+  btn.onclick=startGo;
+  ["#sid","#pin","#pin2"].forEach(s=>$(s).onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();startGo();}});
+  $("#sid").oninput=()=>{$("#pin2-box").hidden=true;$("#pin2").value="";};
+  const b=$("[data-back]");if(b)b.onclick=()=>go("town");
+  ((SID||PRESID)&&!view.switching?$("#pin"):$("#sid")).focus();
+};
+
 /* ---------------- 시작 ---------------- */
 $("#brand-title").textContent=CONFIG.TITLE;$("#brand-org").textContent=CONFIG.ORG||"";$("#brand-org").hidden=!CONFIG.ORG;document.title=CONFIG.TITLE;
-if(SID){load();go("town");}else go("start");
+if(SID&&LS.get(PINK(SID),null)){load();go("town");syncPull();}else{PRESID=SID||"";SID=null;go("start");}
 flush();
 
 </script>
